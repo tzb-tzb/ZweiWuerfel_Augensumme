@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Baumdiagramm: Würfeln mit zwei Würfeln</title>
+  <style>
+    :root {
+      --bg: #f7f8fb;
+      --card: #ffffff;
+      --text: #182033;
+      --muted: #687188;
+      --line: #cfd6e6;
+      --line-active: #2f6fed;
+      --sum-focus: #8b5cf6;
+      --node: #ffffff;
+      --node-border: #aeb8cf;
+      --node-active: #e9f1ff;
+      --node-new: #fff2bf;
+      --sum-bg: #f3e8ff;
+      --good: #15803d;
+      --shadow: 0 10px 30px rgba(20, 31, 56, .10);
+      --radius: 18px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(47,111,237,.12), transparent 36rem),
+        radial-gradient(circle at bottom right, rgba(139,92,246,.10), transparent 34rem),
+        var(--bg);
+    }
+
+    main {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: minmax(310px, 390px) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .card {
+      background: rgba(255,255,255,.92);
+      border: 1px solid rgba(174,184,207,.55);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .panel {
+      padding: 18px;
+      position: sticky;
+      top: 14px;
+    }
+
+    .panel h2,
+    .tree-wrap h2 {
+      margin: 0 0 12px;
+      font-size: 1.1rem;
+    }
+
+    .controls {
+      display: grid;
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 16px;
+      font-size: 1rem;
+      font-weight: 750;
+      cursor: pointer;
+      color: #fff;
+      background: var(--line-active);
+      box-shadow: 0 10px 20px rgba(47,111,237,.22);
+      transition: transform .12s ease, filter .12s ease, opacity .12s ease;
+    }
+
+    button:hover { transform: translateY(-1px); filter: brightness(1.02); }
+    button:active { transform: translateY(0); }
+
+    button.secondary {
+      color: var(--text);
+      background: #eef2fa;
+      box-shadow: none;
+    }
+
+    button.sum-button {
+      min-width: 46px;
+      padding: 10px 12px;
+      color: var(--text);
+      background: #f3f5fb;
+      border: 1px solid #dfe6f3;
+      box-shadow: none;
+    }
+
+    button.sum-button.active {
+      color: #fff;
+      background: var(--sum-focus);
+      border-color: var(--sum-focus);
+    }
+
+    button.clear-sum {
+      color: var(--sum-focus);
+      background: #f7f2ff;
+      border: 1px solid #e6d8ff;
+      box-shadow: none;
+    }
+
+    button:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+      transform: none;
+      filter: none;
+    }
+
+    .inline-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    label {
+      display: grid;
+      gap: 7px;
+      color: var(--muted);
+      font-size: .92rem;
+    }
+
+    input[type="range"] { width: 100%; }
+
+    .dice-area {
+      margin: 0 0 14px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .die {
+      min-height: 92px;
+      border-radius: 20px;
+      background: #fff;
+      border: 2px solid #d7deed;
+      display: grid;
+      place-items: center;
+      font-size: 3.2rem;
+      box-shadow: inset 0 -8px 20px rgba(24,32,51,.06);
+      transition: transform .15s ease, border-color .15s ease, background .15s ease;
+    }
+
+    .die.rolling {
+      transform: rotate(-4deg) scale(1.03);
+      border-color: var(--line-active);
+      background: #f6f9ff;
+    }
+
+    .plus {
+      color: var(--muted);
+      font-size: 1.5rem;
+      font-weight: 800;
+    }
+
+    .result-box {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 12px 0 14px;
+    }
+
+    .stat {
+      padding: 12px;
+      border-radius: 14px;
+      background: #f5f7fb;
+      border: 1px solid #e3e8f3;
+    }
+
+    .stat .k {
+      display: block;
+      color: var(--muted);
+      font-size: .82rem;
+      margin-bottom: 5px;
+    }
+
+    .stat .v {
+      font-weight: 800;
+      font-size: 1.1rem;
+    }
+
+    .message {
+      min-height: 74px;
+      padding: 12px 14px;
+      border-radius: 15px;
+      border: 1px solid #dde5f5;
+      background: #fbfcff;
+      line-height: 1.42;
+    }
+
+    .message strong { color: var(--line-active); }
+    .message.done strong { color: var(--good); }
+
+    .legend {
+      margin-top: 14px;
+      display: grid;
+      gap: 8px;
+      color: var(--muted);
+      font-size: .92rem;
+      line-height: 1.35;
+    }
+
+    .legend-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .swatch {
+      width: 24px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--line);
+    }
+
+    .swatch.active { background: var(--line-active); }
+    .swatch.sum { background: var(--sum-focus); }
+
+    .tree-wrap {
+      padding: 18px;
+      overflow: hidden;
+    }
+
+    .tree-topbar {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: start;
+      margin-bottom: 10px;
+    }
+
+    .tree-topbar p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.4;
+      font-size: .95rem;
+    }
+
+    .progress-shell {
+      min-width: 190px;
+      text-align: right;
+      color: var(--muted);
+      font-size: .92rem;
+    }
+
+    .progress {
+      height: 10px;
+      border-radius: 999px;
+      background: #e8edf7;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .bar {
+      width: 0;
+      height: 100%;
+      background: var(--line-active);
+      transition: width .25s ease;
+    }
+
+    .svg-scroller {
+      width: 100%;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #fbfcff, #f7f9fe);
+      border: 1px solid #e5eaf5;
+    }
+
+    svg {
+      display: block;
+      min-width: 760px;
+      width: 100%;
+      height: auto;
+    }
+
+    .branch {
+      stroke: var(--line);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      opacity: .22;
+      transition: stroke .25s ease, opacity .25s ease, stroke-width .25s ease;
+    }
+
+    .branch.active {
+      stroke: var(--line-active);
+      stroke-width: 3.2;
+      opacity: 1;
+    }
+
+    .branch.latest {
+      stroke-width: 5;
+      opacity: 1;
+    }
+
+    .branch.sum-highlight {
+      stroke: var(--sum-focus);
+      stroke-width: 4.3;
+      opacity: 1;
+    }
+
+    .node circle,
+    .leaf rect {
+      fill: var(--node);
+      stroke: var(--node-border);
+      stroke-width: 1.5;
+      opacity: .35;
+      transition: opacity .25s ease, fill .25s ease, stroke .25s ease, stroke-width .25s ease;
+    }
+
+    .node text,
+    .leaf text,
+    .edge-label,
+    .sum-label {
+      fill: #4a5570;
+      font-size: 13px;
+      font-weight: 650;
+      opacity: .35;
+      transition: opacity .25s ease, fill .25s ease;
+    }
+
+    .node.active circle,
+    .leaf.active rect {
+      fill: var(--node-active);
+      stroke: var(--line-active);
+      opacity: 1;
+    }
+
+    .node.active text,
+    .leaf.active text,
+    .edge-label.active,
+    .sum-label.active {
+      opacity: 1;
+      fill: #1f3f86;
+    }
+
+    .leaf.latest rect,
+    .node.latest circle {
+      fill: var(--node-new);
+      stroke: #d79c00;
+      stroke-width: 2.5;
+    }
+
+    .node.sum-highlight circle,
+    .leaf.sum-highlight rect {
+      fill: var(--sum-bg);
+      stroke: var(--sum-focus);
+      stroke-width: 2.7;
+      opacity: 1;
+    }
+
+    .node.sum-highlight text,
+    .leaf.sum-highlight text,
+    .edge-label.sum-highlight {
+      fill: #5b21b6;
+      opacity: 1;
+    }
+
+    .leaf .pair {
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .leaf .sum {
+      font-size: 12px;
+      fill: var(--muted);
+    }
+
+    .section-title {
+      font-weight: 800;
+      fill: #65718b;
+      font-size: 14px;
+    }
+
+    .sum-picker {
+      margin-top: 14px;
+      border-radius: 14px;
+      border: 1px solid #e3e8f3;
+      background: #fbfcff;
+      padding: 14px;
+    }
+
+    .sum-picker h3 {
+      margin: 0 0 10px;
+      font-size: .98rem;
+    }
+
+    .sum-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .sum-info {
+      min-height: 26px;
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.45;
+      font-size: .93rem;
+    }
+
+    .sum-info strong {
+      color: var(--sum-focus);
+    }
+
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+
+      .panel {
+        position: static;
+      }
+
+      .tree-topbar {
+        display: grid;
+      }
+
+      .progress-shell {
+        text-align: left;
+        min-width: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card panel" aria-label="Simulation">
+      <h2>Simulation</h2>
+
+      <div class="dice-area" aria-live="polite">
+        <div class="die" id="die1">?</div>
+        <div class="plus">+</div>
+        <div class="die" id="die2">?</div>
+      </div>
+
+      <div class="result-box">
+        <div class="stat">
+          <span class="k">Letzter Wurf</span>
+          <span class="v" id="lastRoll">–</span>
+        </div>
+        <div class="stat">
+          <span class="k">Summe</span>
+          <span class="v" id="lastSum">–</span>
+        </div>
+        <div class="stat">
+          <span class="k">Gezeichnete Pfade</span>
+          <span class="v"><span id="found">0</span>/36</span>
+        </div>
+        <div class="stat">
+          <span class="k">Würfe insgesamt</span>
+          <span class="v" id="rollCount">0</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn">Simulation starten</button>
+        <div class="inline-controls">
+          <button class="secondary" id="stepBtn">Einmal würfeln</button>
+          <button class="secondary" id="resetBtn">Zurücksetzen</button>
+        </div>
+        <label>
+          Geschwindigkeit
+          <input id="speed" type="range" min="80" max="950" value="420" step="10" />
+        </label>
+      </div>
+
+      <div class="message" id="message">
+        Drücke auf <strong>Simulation starten</strong>. Bei jedem neuen Würfelpaar wird ein weiterer Pfad sichtbar.
+      </div>
+
+      <div class="legend">
+        <div class="legend-row"><span class="swatch"></span> noch nicht beobachteter Pfad</div>
+        <div class="legend-row"><span class="swatch active"></span> bereits beobachteter Pfad</div>
+        <div class="legend-row"><span class="swatch sum"></span> markierte Summe</div>
+      </div>
+    </section>
+
+    <section class="card tree-wrap" aria-label="Baumdiagramm">
+      <div class="tree-topbar">
+        <div>
+          <h2>Baumdiagramm</h2>
+          <p>Ein Pfad bedeutet: erst Ergebnis des 1. Würfels, dann Ergebnis des 2. Würfels, danach die Summe.</p>
+        </div>
+        <div class="progress-shell">
+          Fortschritt: <span id="percent">0%</span>
+          <div class="progress" aria-hidden="true"><div class="bar" id="bar"></div></div>
+        </div>
+      </div>
+
+      <div class="svg-scroller">
+        <svg id="tree" viewBox="0 0 900 760" role="img" aria-labelledby="svgTitle svgDesc">
+          <title id="svgTitle">Baumdiagramm für zwei Würfel</title>
+          <desc id="svgDesc">Die Pfade werden nach und nach durch zufällige Würfe sichtbar gemacht.</desc>
+        </svg>
+      </div>
+
+      <div class="sum-picker" aria-label="Summen hervorheben">
+        <h3>Summe hervorheben</h3>
+        <div class="sum-buttons" id="sumButtons"></div>
+        <p class="sum-info" id="sumInfo">Klicke auf eine Summe, zum Beispiel 4. Dann werden alle passenden Ergebnisse markiert.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const svg = document.getElementById("tree");
+    const die1 = document.getElementById("die1");
+    const die2 = document.getElementById("die2");
+    const lastRoll = document.getElementById("lastRoll");
+    const lastSum = document.getElementById("lastSum");
+    const foundEl = document.getElementById("found");
+    const rollCountEl = document.getElementById("rollCount");
+    const percentEl = document.getElementById("percent");
+    const bar = document.getElementById("bar");
+    const message = document.getElementById("message");
+    const startBtn = document.getElementById("startBtn");
+    const stepBtn = document.getElementById("stepBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const speed = document.getElementById("speed");
+    const sumButtons = document.getElementById("sumButtons");
+    const sumInfo = document.getElementById("sumInfo");
+
+    const diceSymbols = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+    const ns = "http://www.w3.org/2000/svg";
+    const state = {
+      seenPairs: new Set(),
+      seenFirst: new Set(),
+      rollCount: 0,
+      running: false,
+      timer: null,
+      latest: null,
+      selectedSum: null
+    };
+
+    const layout = {
+      root: { x: 90, y: 380 },
+      firstX: 280,
+      leafX: 690,
+      label1X: 180,
+      label2X: 480,
+      firstY: [80, 200, 320, 440, 560, 680]
+    };
+
+    const elements = {
+      firstBranch: new Map(),
+      firstLabel: new Map(),
+      firstNode: new Map(),
+      secondBranch: new Map(),
+      secondLabel: new Map(),
+      leaf: new Map()
+    };
+
+    function create(tag, attrs = {}, parent = svg) {
+      const el = document.createElementNS(ns, tag);
+      Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+      parent.appendChild(el);
+      return el;
+    }
+
+    function text(content, x, y, className, parent = svg, attrs = {}) {
+      const el = create("text", { x, y, class: className, "text-anchor": "middle", ...attrs }, parent);
+      el.textContent = content;
+      return el;
+    }
+
+    function leafY(first, second) {
+      const start = layout.firstY[first - 1] - 48;
+      return start + (second - 1) * 19.2;
+    }
+
+    function drawTree() {
+      svg.innerHTML = `
+        <title id="svgTitle">Baumdiagramm für zwei Würfel</title>
+        <desc id="svgDesc">Die Pfade werden nach und nach durch zufällige Würfe sichtbar gemacht.</desc>
+      `;
+
+      elements.firstBranch.clear();
+      elements.firstLabel.clear();
+      elements.firstNode.clear();
+      elements.secondBranch.clear();
+      elements.secondLabel.clear();
+      elements.leaf.clear();
+
+      text("Start", layout.root.x, layout.root.y - 28, "section-title");
+      create("circle", { cx: layout.root.x, cy: layout.root.y, r: 16, fill: "#fff", stroke: "#2f6fed", "stroke-width": 2.2 });
+      text("S", layout.root.x, layout.root.y + 5, "", svg, { "font-weight": 800, fill: "#1f3f86" });
+
+      text("1. Würfel", layout.firstX, 34, "section-title");
+      text("2. Würfel und Summe", layout.leafX, 34, "section-title");
+
+      for (let first = 1; first <= 6; first++) {
+        const fy = layout.firstY[first - 1];
+        const b1 = create("line", {
+          x1: layout.root.x + 17,
+          y1: layout.root.y,
+          x2: layout.firstX - 22,
+          y2: fy,
+          class: "branch"
+        });
+        elements.firstBranch.set(first, b1);
+
+        const label1 = text(String(first), layout.label1X, (layout.root.y + fy) / 2 - 6, "edge-label");
+        elements.firstLabel.set(first, label1);
+
+        const node = create("g", { class: "node", "data-first": first });
+        create("circle", { cx: layout.firstX, cy: fy, r: 20 }, node);
+        text(String(first), layout.firstX, fy + 5, "", node);
+        elements.firstNode.set(first, node);
+
+        for (let second = 1; second <= 6; second++) {
+          const key = `${first}-${second}`;
+          const ly = leafY(first, second);
+
+          const b2 = create("line", {
+            x1: layout.firstX + 22,
+            y1: fy,
+            x2: layout.leafX - 74,
+            y2: ly,
+            class: "branch"
+          });
+          elements.secondBranch.set(key, b2);
+
+          const label2 = text(String(second), layout.label2X, (fy + ly) / 2 - 5, "edge-label");
+          elements.secondLabel.set(key, label2);
+
+          const leaf = create("g", { class: "leaf", "data-pair": key, "data-sum": first + second });
+          create("rect", {
+            x: layout.leafX - 58,
+            y: ly - 12,
+            width: 116,
+            height: 25,
+            rx: 9
+          }, leaf);
+          text(`(${first};${second})`, layout.leafX - 19, ly + 4, "pair", leaf);
+          text(`Σ=${first + second}`, layout.leafX + 35, ly + 4, "sum", leaf);
+          elements.leaf.set(key, leaf);
+        }
+      }
+
+      reapplySeenPaths();
+      applySumHighlight(state.selectedSum);
+    }
+
+    function buildSumButtons() {
+      sumButtons.innerHTML = "";
+
+      for (let sum = 2; sum <= 12; sum++) {
+        const btn = document.createElement("button");
+        btn.className = "sum-button";
+        btn.type = "button";
+        btn.textContent = String(sum);
+        btn.dataset.sum = String(sum);
+        btn.addEventListener("click", () => {
+          state.selectedSum = state.selectedSum === sum ? null : sum;
+          applySumHighlight(state.selectedSum);
+        });
+        sumButtons.appendChild(btn);
+      }
+
+      const clear = document.createElement("button");
+      clear.className = "clear-sum";
+      clear.type = "button";
+      clear.textContent = "Markierung aus";
+      clear.addEventListener("click", () => {
+        state.selectedSum = null;
+        applySumHighlight(null);
+      });
+      sumButtons.appendChild(clear);
+    }
+
+    function rollDie() {
+      return Math.floor(Math.random() * 6) + 1;
+    }
+
+    function delay(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function animateDice(first, second) {
+      die1.classList.add("rolling");
+      die2.classList.add("rolling");
+
+      for (let i = 0; i < 5; i++) {
+        die1.textContent = diceSymbols[rollDie()];
+        die2.textContent = diceSymbols[rollDie()];
+        await delay(45);
+      }
+
+      die1.textContent = diceSymbols[first];
+      die2.textContent = diceSymbols[second];
+      die1.classList.remove("rolling");
+      die2.classList.remove("rolling");
+    }
+
+    function clearLatest() {
+      if (!state.latest) return;
+      const { first, key } = state.latest;
+      elements.firstBranch.get(first)?.classList.remove("latest");
+      elements.firstNode.get(first)?.classList.remove("latest");
+      elements.secondBranch.get(key)?.classList.remove("latest");
+      elements.leaf.get(key)?.classList.remove("latest");
+      state.latest = null;
+    }
+
+    function activatePath(first, second, isNew) {
+      const key = `${first}-${second}`;
+      clearLatest();
+
+      elements.firstBranch.get(first).classList.add("active");
+      elements.firstLabel.get(first).classList.add("active");
+      elements.firstNode.get(first).classList.add("active");
+
+      elements.secondBranch.get(key).classList.add("active");
+      elements.secondLabel.get(key).classList.add("active");
+      elements.leaf.get(key).classList.add("active");
+
+      if (isNew) {
+        elements.firstBranch.get(first).classList.add("latest");
+        elements.firstNode.get(first).classList.add("latest");
+        elements.secondBranch.get(key).classList.add("latest");
+        elements.leaf.get(key).classList.add("latest");
+        state.latest = { first, key };
+      }
+    }
+
+    function reapplySeenPaths() {
+      for (const key of state.seenPairs) {
+        const [first, second] = key.split("-").map(Number);
+        activatePath(first, second, false);
+      }
+    }
+
+    function clearSumHighlight() {
+      document.querySelectorAll(".sum-highlight").forEach(el => el.classList.remove("sum-highlight"));
+      document.querySelectorAll(".sum-button").forEach(btn => btn.classList.remove("active"));
+    }
+
+    function pairsForSum(sum) {
+      const pairs = [];
+      for (let first = 1; first <= 6; first++) {
+        for (let second = 1; second <= 6; second++) {
+          if (first + second === sum) pairs.push([first, second]);
+        }
+      }
+      return pairs;
+    }
+
+    function applySumHighlight(sum) {
+      clearSumHighlight();
+
+      if (!sum) {
+        sumInfo.textContent = "Klicke auf eine Summe, zum Beispiel 4. Dann werden alle passenden Ergebnisse markiert.";
+        return;
+      }
+
+      const pairs = pairsForSum(sum);
+      const firstValues = new Set();
+
+      for (const [first, second] of pairs) {
+        const key = `${first}-${second}`;
+        firstValues.add(first);
+
+        elements.secondBranch.get(key)?.classList.add("sum-highlight");
+        elements.secondLabel.get(key)?.classList.add("sum-highlight");
+        elements.leaf.get(key)?.classList.add("sum-highlight");
+      }
+
+      for (const first of firstValues) {
+        elements.firstBranch.get(first)?.classList.add("sum-highlight");
+        elements.firstLabel.get(first)?.classList.add("sum-highlight");
+        elements.firstNode.get(first)?.classList.add("sum-highlight");
+      }
+
+      document.querySelector(`.sum-button[data-sum="${sum}"]`)?.classList.add("active");
+
+      const pairText = pairs.map(([first, second]) => `(${first};${second})`).join(", ");
+      const plural = pairs.length === 1 ? "Ergebnis" : "Ergebnisse";
+      sumInfo.innerHTML = `Summe <strong>${sum}</strong>: ${pairs.length} ${plural} → ${pairText}`;
+    }
+
+    function updateStats(first = null, second = null) {
+      foundEl.textContent = state.seenPairs.size;
+      rollCountEl.textContent = state.rollCount;
+      const percent = Math.round(state.seenPairs.size / 36 * 100);
+      percentEl.textContent = `${percent}%`;
+      bar.style.width = `${percent}%`;
+
+      if (first && second) {
+        lastRoll.textContent = `(${first};${second})`;
+        lastSum.textContent = String(first + second);
+      } else {
+        lastRoll.textContent = "–";
+        lastSum.textContent = "–";
+      }
+    }
+
+    async function doOneRoll({ continueOnDuplicate = false } = {}) {
+      const first = rollDie();
+      const second = rollDie();
+      const key = `${first}-${second}`;
+
+      state.rollCount += 1;
+      const isNew = !state.seenPairs.has(key);
+
+      await animateDice(first, second);
+
+      if (isNew) {
+        state.seenPairs.add(key);
+        state.seenFirst.add(first);
+        activatePath(first, second, true);
+        message.classList.remove("done");
+        message.innerHTML = `Der Wurf <strong>(${first};${second})</strong> ist neu. Deshalb wird der Pfad <strong>Start → ${first} → ${second}</strong> ergänzt. Die Summe ist <strong>${first + second}</strong>.`;
+      } else {
+        activatePath(first, second, false);
+        message.classList.remove("done");
+        message.innerHTML = `Der Wurf <strong>(${first};${second})</strong> kam schon vor. Im Baumdiagramm gibt es diesen Pfad bereits, also wird weitergewürfelt.`;
+      }
+
+      updateStats(first, second);
+      applySumHighlight(state.selectedSum);
+
+      if (state.seenPairs.size === 36) {
+        stopSimulation();
+        clearLatest();
+        message.classList.add("done");
+        message.innerHTML = `<strong>Fertig!</strong> Alle 36 möglichen Pfade sind sichtbar. Das Baumdiagramm ist vollständig.`;
+      }
+
+      if (continueOnDuplicate && !isNew && state.running && state.seenPairs.size < 36) {
+        scheduleNext(80);
+      }
+    }
+
+    function scheduleNext(customDelay = null) {
+      clearTimeout(state.timer);
+      const ms = customDelay ?? Number(speed.max) + Number(speed.min) - Number(speed.value);
+      state.timer = setTimeout(async () => {
+        if (!state.running) return;
+        await doOneRoll({ continueOnDuplicate: true });
+        if (state.running && state.seenPairs.size < 36) {
+          scheduleNext();
+        }
+      }, ms);
+    }
+
+    function startSimulation() {
+      if (state.running || state.seenPairs.size === 36) return;
+      state.running = true;
+      startBtn.textContent = "Simulation pausieren";
+      stepBtn.disabled = true;
+      message.innerHTML = `Die Simulation läuft. Bei jedem neuen Würfelpaar wird ein weiterer Pfad sichtbar.`;
+      scheduleNext(10);
+    }
+
+    function stopSimulation() {
+      state.running = false;
+      clearTimeout(state.timer);
+      startBtn.textContent = state.seenPairs.size === 36 ? "Simulation beendet" : "Simulation fortsetzen";
+      stepBtn.disabled = state.seenPairs.size === 36;
+    }
+
+    function reset() {
+      stopSimulation();
+      state.seenPairs.clear();
+      state.seenFirst.clear();
+      state.rollCount = 0;
+      state.latest = null;
+      state.selectedSum = null;
+      die1.textContent = "?";
+      die2.textContent = "?";
+      startBtn.disabled = false;
+      startBtn.textContent = "Simulation starten";
+      stepBtn.disabled = false;
+      message.classList.remove("done");
+      message.innerHTML = `Drücke auf <strong>Simulation starten</strong>. Bei jedem neuen Würfelpaar wird ein weiterer Pfad sichtbar.`;
+      drawTree();
+      updateStats();
+      applySumHighlight(null);
+    }
+
+    startBtn.addEventListener("click", () => {
+      if (state.seenPairs.size === 36) return;
+      state.running ? stopSimulation() : startSimulation();
+    });
+
+    stepBtn.addEventListener("click", async () => {
+      if (state.running || state.seenPairs.size === 36) return;
+      await doOneRoll();
+    });
+
+    resetBtn.addEventListener("click", reset);
+
+    speed.addEventListener("input", () => {
+      if (state.running) scheduleNext();
+    });
+
+    buildSumButtons();
+    drawTree();
+    updateStats();
+  </script>
+</body>
+</html>
